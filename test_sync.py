@@ -86,6 +86,25 @@ assert sync.sync_member(auth, FakeWbl(), member('Mitglied', ['Neu']), {'Neu'}) =
 auth = RecordingAuth([], by_email=User(1))
 assert sync.sync_member(auth, FakeWbl(), member('Mitglied', ['Neu']), {'Neu'}) == 1 and auth.calls == [['Mitglied']], auth.calls
 
+# inaktives Mitglied behält die zuletzt vergebenen Gruppen (ohne inzwischen gelöschte) und
+# bekommt die aus Webling dazu; bei der Rückkehr gelten nur noch die aus Webling
+former = User(1)
+former.attributes['webling_synced_groups'] = ['Mitglied', 'Vorstand', 'Gelöscht']
+auth = RecordingAuth(['Mitglied', 'Vorstand', 'Ausgetreten', 'Anwartschaft'], by_email=former)
+sync.sync_member(auth, FakeWbl(), member('Ausgetreten'))
+sync.sync_member(auth, FakeWbl(), member('Mitglied', end=yesterday))
+sync.sync_member(auth, FakeWbl(), member('Anwartschaft'))
+assert auth.calls == [['Mitglied', 'Vorstand', 'Ausgetreten'], ['Vorstand', 'Mitglied'], ['Anwartschaft']], auth.calls
+# stabil beim nächsten Durchlauf: nichts doppelt
+former.attributes['webling_synced_groups'] = ['Mitglied', 'Vorstand', 'Ausgetreten']
+auth.calls.clear()
+sync.sync_member(auth, FakeWbl(), member('Ausgetreten'))
+assert auth.calls == [['Mitglied', 'Vorstand', 'Ausgetreten']], auth.calls
+# neu angelegtes inaktives Mitglied: Gruppen aus Webling
+auth = RecordingAuth(['Ausgetreten'])
+sync.sync_member(auth, FakeWbl(), member('Ausgetreten'))
+assert auth.calls == [('create', ['Ausgetreten'])], auth.calls
+
 # gemeinsame E-Mail: der Benutzer eines anderen Mitglieds wird nie übernommen
 auth = FakeAuth([], by_email=User(128))
 assert sync.sync_member(auth, FakeWbl(), member('Mitglied', member_id=399)) is None and auth.calls == []

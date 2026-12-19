@@ -21,6 +21,15 @@ lautet und entweder kein Datum für "Austrittsdatum" eingetragen wurde oder das
 Austrittsdatum in der Vergangenheit liegt. Ebenso deaktiviert werden Benutzer,
 deren Status in `NON_MEMBER_VALUES` steht.
 
+Ein deaktivierter Benutzer behält in Authentik die Gruppen, die er als aktives
+Mitglied zuletzt hatte, und bekommt die Gruppe des neuen Status (z. B.
+"Ausgetreten") dazu; die Gruppe "Ausgetreten" listet also alle ausgetretenen
+Mitglieder. Anmelden kann er sich trotzdem nicht. Die alten Gruppen halten ihn im
+Bereich der SCIM-Provisionierung: nur so deaktiviert Authentik sein Konto im
+Zielsystem (z. B. Zulip) und aktiviert es wieder, wenn das Mitglied in Webling
+zurückkehrt. Verliert er die Gruppen, löscht Authentik die Verknüpfung zum
+Konto, und die Rückkehr scheitert dort mit "409 already has an account".
+
 ## Aufruf
 
     python webling-authentik-sync.py          # ein Durchlauf

@@ -8,7 +8,11 @@ die Gruppen legt ein Blueprint an, der Sync vergibt nur die Mitgliedschaften
 AuthentikClient.update_user). Mitglieder mit Status Ausgetreten oder einem
 zurückliegenden Austrittsdatum werden deaktiviert, ebenso früher
 synchronisierte Authentik-Benutzer, deren Mitglied aus Webling verschwunden ist
-(erkannt am Benutzerattribut webling_id).
+(erkannt am Benutzerattribut webling_id). Ein deaktivierter Benutzer behält die
+Gruppen, die er als aktives Mitglied zuletzt hatte, und bekommt die aus Webling
+(z. B. Ausgetreten) dazu: die SCIM-Provisionierung
+deaktiviert und reaktiviert nur Benutzer, die über ihre Gruppen Zugang zur
+Anwendung haben (siehe sync_member).
 
 Exit-Code 1 und eine Meldung auf stderr, wenn ein Status und eine Funktion
 gleich heissen; dann wird nichts geändert.
@@ -176,6 +180,15 @@ def sync_member(auth, wbl, member, unknown_groups=frozenset()):
         print(f"WARNUNG: Mitglied {member_id} ({name}) teilt die E-Mail {email} mit Mitglied {other}, übersprungen")
         return None
     if existing:
+        if not active:
+            # Inaktive behalten die zuletzt vergebenen Gruppen, zusätzlich zu denen
+            # aus Webling (z. B. Ausgetreten). So bleiben sie im Bereich der
+            # SCIM-Provisionierung (Gruppenbindungen der Anwendung), die das Konto
+            # im Zielsystem deaktiviert und bei einer Rückkehr wieder aktiviert.
+            # Ohne Gruppe mit Zugang schickt Authentik DELETE und verwirft die
+            # Verknüpfung zum Konto; die Rückkehr endet dann mit 409.
+            kept = (existing.attributes or {}).get('webling_synced_groups', [])
+            groups = [g for g in kept if g not in auth.missing_groups(kept) and g not in groups] + groups
         if auth.update_user(existing, email=email, login=login, display_name=name,
                             active=active, groupnames=groups, attributes=attributes):
             print(f"Aktualisiert {email}: name={name}, aktiv={active}, gruppen={groups}")
